@@ -35,14 +35,14 @@ pub struct Token(pub u32);
 impl Model for LlmModel<'_> {
     type Symbol = Token;
 
-    type ValueError = Infallible;
+    type Error = Infallible;
 
     type B = u64;
 
     fn probability(
         &self,
         symbol: Option<&Self::Symbol>,
-    ) -> Result<std::ops::Range<Self::B>, Self::ValueError> {
+    ) -> Result<std::ops::Range<Self::B>, Self::Error> {
         let Some(symbol) = symbol else {
             if self.tokens_count == self.input_len {
                 return Ok(0..self.max_denominator());
