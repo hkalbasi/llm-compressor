@@ -1,8 +1,7 @@
 use std::convert::Infallible;
 
-use arithmetic_coding::{Decoder, Encoder, Model};
-use bitstream_io::{BigEndian, BitReader, BitWrite, BitWriter};
-use candle_core::{Device, Tensor};
+use arithmetic_coding::Model;
+use candle_core::{Device, IndexOp, Tensor};
 
 pub struct LlmModel<'a> {
     model: &'a crate::Model,
@@ -20,13 +19,13 @@ impl<'a> LlmModel<'a> {
         }
     }
 
-    fn prob_list(&self) -> anyhow::Result<()> {
+    fn prob_list(&self, cache: &mut crate::Cache) -> anyhow::Result<()> {
         let ctxt = &self.ctxt[..];
         let input = Tensor::new(ctxt, &Device::Cpu)?.unsqueeze(0)?;
-        let logits = self.model.forward(&input, 0, &mut cache)?;
-        let logits = logits.i((0, logits.dim(1)? - 1))?;
+        let logits = self.model.forward(&input, 0, cache)?;
+        let _logits = logits.i((0, logits.dim(1)? - 1))?;
         Ok(())
-        
+
     }
 }
 
@@ -36,14 +35,14 @@ pub struct Token(pub u32);
 impl Model for LlmModel<'_> {
     type Symbol = Token;
 
-    type ValueError = Infallible;
+    type Error = Infallible;
 
     type B = u64;
 
     fn probability(
         &self,
         symbol: Option<&Self::Symbol>,
-    ) -> Result<std::ops::Range<Self::B>, Self::ValueError> {
+    ) -> Result<std::ops::Range<Self::B>, Self::Error> {
         let Some(symbol) = symbol else {
             if self.tokens_count == self.input_len {
                 return Ok(0..self.max_denominator());
@@ -71,35 +70,12 @@ impl Model for LlmModel<'_> {
         }
         todo!()
     }
-    
+
     fn denominator(&self) -> Self::B {
         self.max_denominator()
     }
-    
+
     fn update(&mut self, symbol: Option<&Self::Symbol>) {
         self.tokens_count += 1;
     }
-}
-
-pub fn encode<M, I>(model: M, input: I) -> Vec<u8>
-where
-    M: Model,
-    I: IntoIterator<Item = M::Symbol>,
-{
-    let mut bitwriter = BitWriter::endian(Vec::new(), BigEndian);
-    let mut encoder = Encoder::new(model, &mut bitwriter);
-
-    encoder.encode_all(input).unwrap();
-    bitwriter.byte_align().unwrap();
-
-    bitwriter.into_writer()
-}
-
-pub fn decode<M>(model: M, buffer: &[u8]) -> Vec<M::Symbol>
-where
-    M: Model,
-{
-    let bitreader = BitReader::endian(buffer, BigEndian);
-    let mut decoder = Decoder::new(model, bitreader);
-    decoder.decode_all().map(Result::unwrap).collect()
 }

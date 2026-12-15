@@ -475,9 +475,17 @@ fn run_compress(args: &InferenceCmd, common_args: &Args) -> Result<()> {
         .get_ids()
         .to_vec();
 
-    let bits = compress::encode(compress::LlmModel::new(tokens.len(), &model), tokens.iter().map(|x| compress::Token(*x)));
+    let model_for_tokens = || compress::LlmModel::new(tokens.len(), &model);
+    let bits = arithmetic_coding::buffer::encode_to_vec(
+        model_for_tokens(),
+        tokens.iter().copied().map(compress::Token),
+    )?;
     dbg!(&bits.len());
-    let tokens_recovered = compress::decode(compress::LlmModel::new(tokens.len(), &model), &bits);
+    let tokens_recovered = arithmetic_coding::buffer::decode_from_slice(
+        model_for_tokens(),
+        &bits,
+        tokens.len(),
+    )?;
     assert_eq!(tokens_recovered.into_iter().map(|x| x.0).collect::<Vec<_>>(), tokens);
 
     return Ok(());
